@@ -1,28 +1,63 @@
 <script lang="ts">
 	import { cart } from '$lib/cart.svelte';
-	import type { Product, Storefront } from '$lib/types';
+	import { formatMoney } from '$lib/storefront';
+	import type { CatalogCategory, CatalogPage, Product, Storefront } from '$lib/types';
+	import { goto, invalidateAll } from '$app/navigation';
 
-	let {
-		products = [],
-		store,
-		onSelectProduct
-	}: {
-		products: Product[];
-		store?: Storefront;
-		onSelectProduct?: (product: Product) => void;
+	let { initial, categories, filters, failed, store, onSelectProduct }: {
+		initial: CatalogPage;
+		categories: CatalogCategory[];
+		filters: { search: string; categoryId: string };
+		failed: boolean;
+		store: Storefront;
+		onSelectProduct: (product: Product) => void;
 	} = $props();
 
 	let columns = $state<'four' | 'six'>('four');
 	let sortBy = $state('featured');
-	let selectedCategories = $state<string[]>([]);
-	let selectedSizes = $state<string[]>([]);
 	let likedProducts = $state<Set<string>>(new Set());
+	let appended = $state<Product[]>([]);
+	let pagination = $state<CatalogPage | null>(null);
+	let loading = $state(false);
+	let loadError = $state(false);
+	const products = $derived([...initial.products, ...appended]);
+	const current = $derived(pagination ?? initial);
+	const prices = $derived(new Map(products.map((product) => [
+		product.id,
+		product.variants.length ? Math.min(...product.variants.map((variant) => variant.price)) : undefined
+	])));
 
-	const categories = ['Remera', 'Denim', 'Camisa', 'Campera', 'Pantalón'];
-	const availableSizes = ['S', 'M', 'L', 'XL'];
+	function catalogUrl(categoryId: string) {
+		const query = new URLSearchParams();
+		if (filters.search) query.set('search', filters.search);
+		if (categoryId) query.set('categoryId', categoryId);
+		return query;
+	}
 
-	const money = (val: number) =>
-		'$ ' + val.toLocaleString('es-AR', { maximumFractionDigits: 0 });
+	function changeCategory(categoryId: string) {
+		cart.isFiltersOpen = false;
+		void goto(`/?${catalogUrl(categoryId)}#catalogo`);
+	}
+
+	async function loadMore() {
+		if (loading) return;
+		loading = true;
+		loadError = false;
+		const query = catalogUrl(filters.categoryId);
+		query.set('page', String(current.page + 1));
+		try {
+			const response = await fetch(`/catalogo/productos?${query}`);
+			if (!response.ok) throw new Error(String(response.status));
+			const next: CatalogPage = await response.json();
+			const seen = new Set(products.map((product) => product.id));
+			appended = [...appended, ...next.products.filter((product) => !seen.has(product.id))];
+			pagination = next;
+		} catch {
+			loadError = true;
+		} finally {
+			loading = false;
+		}
+	}
 
 	function toggleFavorite(id: string, e: MouseEvent) {
 		e.stopPropagation();
@@ -36,76 +71,29 @@
 		likedProducts = next;
 	}
 
-	function toggleCategory(cat: string) {
-		if (selectedCategories.includes(cat)) {
-			selectedCategories = selectedCategories.filter((c) => c !== cat);
-		} else {
-			selectedCategories = [...selectedCategories, cat];
-		}
-	}
-
-	function toggleSize(sz: string) {
-		if (selectedSizes.includes(sz)) {
-			selectedSizes = selectedSizes.filter((s) => s !== sz);
-		} else {
-			selectedSizes = [...selectedSizes, sz];
-		}
-	}
-
-	function clearFilters() {
-		selectedCategories = [];
-		selectedSizes = [];
-	}
-
-	// Filter and Sort logic
-	const filteredProducts = $derived.by(() => {
-		let list = products.filter((p) => {
-			if (
-				selectedCategories.length > 0 &&
-				!selectedCategories.includes(p.category)
-			) {
-				return false;
-			}
-			if (
-				selectedSizes.length > 0 &&
-				!p.sizes.some((s) => selectedSizes.includes(s))
-			) {
-				return false;
-			}
-			return true;
-		});
-
-		if (sortBy === 'low') {
-			list.sort((a, b) => a.special - b.special);
-		} else if (sortBy === 'high') {
-			list.sort((a, b) => b.special - a.special);
+	const sortedProducts = $derived.by(() => {
+		const list = [...products];
+		if (sortBy === 'low' || sortBy === 'high') {
+			const direction = sortBy === 'low' ? 1 : -1;
+			list.sort((a, b) => {
+				const left = prices.get(a.id);
+				const right = prices.get(b.id);
+				if (left === undefined) return right === undefined ? 0 : 1;
+				if (right === undefined) return -1;
+				return direction * (left - right);
+			});
 		} else if (sortBy === 'name') {
 			list.sort((a, b) => a.name.localeCompare(b.name));
-		} else {
-			list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 		}
-
 		return list;
 	});
 </script>
 
 <div class="catalog" id="catalogo">
-	<!-- Hero Banner -->
-	{#if store?.heroImageUrl && store.heroImageUrl !== 'http://localhost:4200/images/logo/logo.svg'}
-		<div class="hero-banner">
-			<img src={store.heroImageUrl} alt="Banner principal" />
-		</div>
-	{:else}
-		<picture class="hero-banner">
-			<source media="(max-width: 700px)" srcset="/assets/banner-mobile.jpg" />
-			<img src="/assets/banner-desktop.jpg" alt="Winter Sale hasta 60% off" />
-		</picture>
-	{/if}
-
 	<section class="catalog-content">
 		<div class="heading">
-			<h1>SALE</h1>
-			<p>{filteredProducts.length} productos disponibles</p>
+			<h1>PRODUCTOS</h1>
+			{#if !failed}<p>{current.total} productos publicados</p>{/if}
 		</div>
 
 		<!-- Filter and View Bar -->
@@ -159,40 +147,32 @@
 
 			<fieldset>
 				<legend>Categoría</legend>
-				{#each categories as cat}
+				<label class="checkbox-label">
+					<input type="radio" name="filterCategory" checked={!filters.categoryId}
+						onchange={() => changeCategory('')} />
+					Todas
+				</label>
+				{#each categories as category (category.id)}
 					<label class="checkbox-label">
-						<input
-							type="checkbox"
-							checked={selectedCategories.includes(cat)}
-							onchange={() => toggleCategory(cat)}
-						/>
-						{cat}
+						<input type="radio" name="filterCategory" checked={filters.categoryId === category.id}
+							onchange={() => changeCategory(category.id)} />
+						{category.name}
 					</label>
 				{/each}
 			</fieldset>
 
-			<fieldset>
-				<legend>Talle</legend>
-				<div class="chips">
-					{#each availableSizes as sz}
-						<button
-							class:on={selectedSizes.includes(sz)}
-							onclick={() => toggleSize(sz)}
-						>
-							{sz}
-						</button>
-					{/each}
-				</div>
-			</fieldset>
-
-			<button class="clear-btn" onclick={clearFilters}>
-				LIMPIAR FILTROS
-			</button>
 		</aside>
 
+		{#if failed}
+			<p role="alert">No pudimos cargar los productos.</p>
+			<button class="clear-btn" onclick={() => invalidateAll()}>Reintentar</button>
+		{:else if products.length === 0}
+			<p>{filters.search || filters.categoryId ? 'No encontramos productos para esta búsqueda.' : 'Todavía no hay productos publicados.'}</p>
+		{/if}
 		<!-- Product Grid -->
 		<div class="grid" class:six={columns === 'six'}>
-			{#each filteredProducts as product}
+			{#each sortedProducts as product (product.id)}
+				{@const price = prices.get(product.id)}
 				<div
 					class="card"
 					onclick={() => onSelectProduct?.(product)}
@@ -201,11 +181,6 @@
 					onkeydown={(e) => e.key === 'Enter' && onSelectProduct?.(product)}
 				>
 					<div class="photo">
-						<div class="labels">
-							<b>Sale</b>
-							<b>60% Off</b>
-						</div>
-
 						<button
 							class="heart"
 							class:liked={likedProducts.has(product.id)}
@@ -215,24 +190,25 @@
 							{likedProducts.has(product.id) ? '♥' : '♡'}
 						</button>
 
-						<img src={product.image} alt={product.name} />
-						{#if product.hover}
-							<img class="hover-img" src={product.hover} alt={`${product.name} alternativa`} />
+						{#if product.image}
+							<img src={product.image} alt={product.name} loading="lazy" />
+							{#if product.images[1]}
+								<img class="hover-img" src={product.images[1]} alt="" loading="lazy" />
+							{/if}
+						{:else}
+							<span class="photo-placeholder">Sin imagen</span>
 						{/if}
 					</div>
 
 					<div class="info">
 						<h2>{product.name}</h2>
-						<p class="color">{product.color}</p>
 						<div class="prices">
-							<strong>{money(product.special)}</strong>
-							{#if product.price > product.special}
-								<del>{money(product.price)}</del>
+							{#if price !== undefined}
+								<strong>{product.variants.some((variant) => variant.price !== price) ? 'Desde ' : ''}{formatMoney(price, product.currencyCode || store.currencyCode)}</strong>
+							{:else}
+								<span>No disponible para compra</span>
 							{/if}
 						</div>
-						<p class="installment">
-							3 cuotas sin interés de {money(Math.round(product.special / 3))}
-						</p>
 						<button
 							class="buy-btn"
 							onclick={(e) => {
@@ -240,29 +216,25 @@
 								onSelectProduct?.(product);
 							}}
 						>
-							SELECCIONAR TALLE
+							VER PRODUCTO
 						</button>
 					</div>
 				</div>
 			{/each}
 		</div>
+		{#if (current.page + 1) * current.size < current.total}
+			{#if loadError}<p role="alert">No pudimos cargar más productos. Volvé a intentar.</p>{/if}
+			<button class="clear-btn" disabled={loading} onclick={loadMore}>
+				{loading ? 'Cargando…' : 'Cargar más'}
+			</button>
+		{/if}
 	</section>
 </div>
 
 <style>
+	.photo-placeholder { display: grid; height: 100%; place-items: center; }
 	.catalog {
 		width: 100%;
-	}
-
-	.hero-banner {
-		display: block;
-		width: 100%;
-	}
-
-	.hero-banner img {
-		display: block;
-		width: 100%;
-		height: auto;
 	}
 
 	.catalog-content {
@@ -369,7 +341,7 @@
 
 	.photo {
 		position: relative;
-		aspect-ratio: 0.755;
+		aspect-ratio: 2 / 3;
 		background: #f5f5f5;
 		overflow: hidden;
 	}
@@ -388,27 +360,6 @@
 
 	.photo:hover .hover-img {
 		opacity: 1;
-	}
-
-	.labels {
-		position: absolute;
-		left: 8px;
-		top: 8px;
-		z-index: 2;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-
-	.labels b {
-		background: #e52024;
-		color: #fff;
-		font-size: 9px;
-		font-weight: 600;
-		padding: 6px 9px;
-		text-transform: uppercase;
-		letter-spacing: 0.5px;
-		width: max-content;
 	}
 
 	.heart {
@@ -442,13 +393,6 @@
 		text-overflow: ellipsis;
 	}
 
-	.color {
-		font-size: 10px;
-		color: #777;
-		margin: 0 0 8px;
-		text-transform: uppercase;
-	}
-
 	.prices {
 		font-size: 12px;
 	}
@@ -456,17 +400,6 @@
 	.prices strong {
 		font-weight: 600;
 		margin-right: 6px;
-	}
-
-	.prices del {
-		color: #888;
-		font-size: 11px;
-	}
-
-	.installment {
-		font-size: 10px;
-		color: #777;
-		margin: 4px 0 0;
 	}
 
 	.buy-btn {
@@ -548,26 +481,6 @@
 		font-size: 12px;
 		margin: 10px 0;
 		cursor: pointer;
-	}
-
-	.chips {
-		display: flex;
-		gap: 8px;
-	}
-
-	.chips button {
-		border: 1px solid #ccc;
-		padding: 8px 12px;
-		font-size: 11px;
-		background: #fff;
-		cursor: pointer;
-		transition: all 0.15s;
-	}
-
-	.chips button.on {
-		background: #111;
-		color: #fff;
-		border-color: #111;
 	}
 
 	.clear-btn {

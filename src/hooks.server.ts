@@ -1,4 +1,4 @@
-import { error, type Handle } from '@sveltejs/kit';
+import { redirect, type Handle } from '@sveltejs/kit';
 
 const ROOT_DOMAIN = 'corestore.com.ar';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1']);
@@ -17,7 +17,7 @@ function getSubdomain(hostname: string): string | null {
 			return subdomain;
 		}
 
-		error(404, 'Subdominio no válido');
+		redirect(302, 'https://corestore.com.ar/');
 	}
 
 	if (normalizedHostname === ROOT_DOMAIN || normalizedHostname === `www.${ROOT_DOMAIN}`) {
@@ -27,13 +27,13 @@ function getSubdomain(hostname: string): string | null {
 	const domainSuffix = `.${ROOT_DOMAIN}`;
 
 	if (!normalizedHostname.endsWith(domainSuffix)) {
-		error(404, 'Dominio no reconocido');
+		redirect(302, 'https://corestore.com.ar/');
 	}
 
 	const subdomain = normalizedHostname.slice(0, -domainSuffix.length);
 
 	if (!subdomain || subdomain.includes('.')) {
-		error(404, 'Subdominio no válido');
+		redirect(302, 'https://corestore.com.ar/');
 	}
 
 	return subdomain;

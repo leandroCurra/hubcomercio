@@ -1,10 +1,16 @@
 <script lang="ts">
 	import { cart } from '$lib/cart.svelte';
+	import { formatMoney } from '$lib/storefront';
 	import type { Storefront } from '$lib/types';
 
 	let { store, storeName }: { store: Storefront; storeName: string } = $props();
 
 	let email = $state('');
+	const locality = $derived([store.city, store.province].filter(Boolean).join(', '));
+	const postalLocation = $derived([
+		store.postalCode && `CP ${store.postalCode}`,
+		store.countryCode && `(${store.countryCode})`
+	].filter(Boolean).join(' '));
 
 	function handleNewsletter(e: SubmitEvent) {
 		e.preventDefault();
@@ -22,7 +28,7 @@
 	<div class="benefits-grid" id="beneficios">
 		<div class="benefit-col">
 			<h3>ENVÍO GRATIS</h3>
-			<p>En compras superiores a $150.000</p>
+			<p>En compras superiores a {formatMoney(150000, store.currencyCode)}</p>
 			<a href="#contacto" onclick={(e) => { e.preventDefault(); cart.showToast('Envíos a todo el país'); }}>Conocer más</a>
 		</div>
 		<div class="benefit-col">
@@ -51,16 +57,12 @@
 	<!-- Store Information and Links -->
 	<div class="store-meta">
 		<div class="brand-block">
-			{#if store?.logoUrl && store.logoUrl !== 'http://localhost:4200/images/logo/logo.svg'}
-				<img src={store.logoUrl} alt={storeName} />
-			{:else}
-				<img src="/assets/logo.svg" alt={storeName} />
-			{/if}
+			<img src={store.logoUrl || '/assets/logo.svg'} alt={storeName} />
 			<p>Moda y estilo contemporáneo. Calidad y diseño para tu día a día.</p>
 		</div>
 
 		<div class="info-block">
-			<h4>Contacto</h4>
+			{#if store.contactEmail || store.contactPhone}<h4>Contacto</h4>{/if}
 			{#if store?.contactEmail}
 				<a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a>
 			{/if}
@@ -70,18 +72,20 @@
 		</div>
 
 		<div class="info-block">
-			<h4>Ubicación</h4>
-			<span>{store?.addressLine1 ?? 'Buenos Aires, Argentina'}</span>
-			<span>{store?.city ? `${store.city}, ${store.province}` : ''}</span>
-			<span>{store?.postalCode ? `CP ${store.postalCode}` : ''} {store?.countryCode ? `(${store.countryCode})` : ''}</span>
+			{#if store.addressLine1 || locality || postalLocation}
+				<h4>Ubicación</h4>
+				{#if store.addressLine1}<span>{store.addressLine1}</span>{/if}
+				{#if locality}<span>{locality}</span>{/if}
+				{#if postalLocation}<span>{postalLocation}</span>{/if}
+			{/if}
 		</div>
 
 		<div class="info-block">
 			<h4>Entregas</h4>
 			<span>{store?.allowPickup ? '✓ Retiro en local habilitado' : 'Retiro presencial no disponible'}</span>
-			<span>{store?.allowDelivery ? '✓ Envíos a domicilio activos' : 'Solo venta local'}</span>
+			<span>{store?.allowDelivery ? '✓ Envíos a domicilio activos' : 'Envíos a domicilio no disponibles'}</span>
 			{#if store?.minimumOrderAmount && store.minimumOrderAmount > 0}
-				<small>Compra mín: ${store.minimumOrderAmount.toLocaleString('es-AR')} {store?.currencyCode ?? 'ARS'}</small>
+				<small>Compra mín: {formatMoney(store.minimumOrderAmount, store.currencyCode)}</small>
 			{/if}
 		</div>
 	</div>
@@ -156,7 +160,8 @@
 
 	.brand-block img {
 		width: 140px;
-		max-height: 45px;
+		max-height: 48px;
+		aspect-ratio: 102 / 35;
 		object-fit: contain;
 		margin-bottom: 12px;
 	}

@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { cart } from '$lib/cart.svelte';
-
-	const money = (val: number) =>
-		'$ ' + val.toLocaleString('es-AR', { maximumFractionDigits: 0 });
+	import { formatMoney } from '$lib/storefront';
 </script>
 
 <!-- Backdrop Overlay -->
@@ -42,19 +40,18 @@
 		</div>
 	{:else}
 		<div class="cart-items">
-			{#each cart.items as item, index}
+			{#each cart.items as item, index (item.variant.id)}
 				<article class="cart-item">
-					<img src={item.product.image} alt={item.product.name} />
+					{#if item.variant.image || item.product.image}
+						<img src={item.variant.image || item.product.image} alt={item.product.name} />
+					{/if}
 					<div class="item-info">
 						<h3>{item.product.name}</h3>
 						<p class="item-meta">
-							Talle: <b>{item.size}</b> · Cant: <b>{item.quantity}</b>
+							{item.variant.label} · Cant: <b>{item.quantity}</b>
 						</p>
 						<p class="item-price">
-							<strong>{money(item.product.special * item.quantity)}</strong>
-							{#if item.product.price > item.product.special}
-								<del>{money(item.product.price * item.quantity)}</del>
-							{/if}
+							<strong>{formatMoney(item.variant.price * item.quantity, item.product.currencyCode)}</strong>
 						</p>
 					</div>
 					<button
@@ -69,13 +66,12 @@
 		</div>
 
 		<div class="cart-footer">
-			<div class="subtotal-row">
-				<span>Subtotal</span>
-				<strong>{money(cart.totalAmount)}</strong>
-			</div>
-			<p class="installments-hint">
-				Hasta 3 cuotas sin interés de {money(Math.round(cart.totalAmount / 3))}
-			</p>
+			{#each cart.totals as [currency, subtotal] (currency)}
+				<div class="subtotal-row">
+					<span>Subtotal</span>
+					<strong>{formatMoney(subtotal, currency)}</strong>
+				</div>
+			{/each}
 			<button class="checkout-btn">
 				INICIAR COMPRA
 			</button>
@@ -189,7 +185,7 @@
 
 	.cart-item img {
 		width: 70px;
-		height: 88px;
+		aspect-ratio: 2 / 3;
 		object-fit: cover;
 		background: #f5f5f5;
 	}
@@ -213,12 +209,6 @@
 	.item-price {
 		margin: 0;
 		font-size: 13px;
-	}
-
-	.item-price del {
-		font-size: 11px;
-		color: #888;
-		margin-left: 6px;
 	}
 
 	.item-remove {
@@ -246,12 +236,6 @@
 		display: flex;
 		justify-content: space-between;
 		font-size: 16px;
-	}
-
-	.installments-hint {
-		font-size: 11px;
-		color: #666;
-		margin: 0;
 	}
 
 	.checkout-btn {

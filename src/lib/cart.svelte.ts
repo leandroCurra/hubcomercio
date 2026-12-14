@@ -1,4 +1,4 @@
-import type { CartItem, Product } from './types';
+import type { CartItem, Product, ProductVariant } from './types';
 
 class CartState {
 	items = $state<CartItem[]>([]);
@@ -11,18 +11,20 @@ class CartState {
 		return this.items.reduce((sum, item) => sum + item.quantity, 0);
 	}
 
-	get totalAmount() {
-		return this.items.reduce((sum, item) => sum + item.product.special * item.quantity, 0);
+	get totals() {
+		const totals = new Map<string, number>();
+		for (const { product, variant, quantity } of this.items) {
+			totals.set(product.currencyCode, (totals.get(product.currencyCode) ?? 0) + variant.price * quantity);
+		}
+		return totals;
 	}
 
-	addToCart(product: Product, size: string) {
-		const existing = this.items.find(
-			(item) => item.product.id === product.id && item.size === size
-		);
+	addToCart(product: Product, variant: ProductVariant) {
+		const existing = this.items.find((item) => item.variant.id === variant.id);
 		if (existing) {
 			existing.quantity += 1;
 		} else {
-			this.items.push({ product, size, quantity: 1 });
+			this.items.push({ product, variant, quantity: 1 });
 		}
 		this.isDrawerOpen = true;
 	}

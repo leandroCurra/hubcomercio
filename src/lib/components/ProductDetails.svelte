@@ -1,20 +1,34 @@
 <script lang="ts">
 	import { cart } from '$lib/cart.svelte';
+	import { formatMoney } from '$lib/storefront';
 	import type { Product, Storefront } from '$lib/types';
 
-	let { product, store }: { product: Product; store: Storefront } = $props();
+	let { product, store, onVariantSelected }: {
+		product: Product; store: Storefront; onVariantSelected: (variantId: string) => void;
+	} = $props();
 
-	let selectedSize = $state('');
+	let selectedId = $state('');
+	const variant = $derived(product.variants.find((item) => item.id === selectedId)
+		?? (product.variants.length === 1 ? product.variants[0] : undefined));
+	const price = $derived(variant?.price ?? (product.variants.length
+		? Math.min(...product.variants.map((item) => item.price))
+		: undefined));
+	const pickupAddress = $derived([
+		store.addressLine1,
+		store.city,
+		store.province,
+		store.postalCode && `CP ${store.postalCode}`,
+		store.countryCode
+	].filter(Boolean).join(', '));
 
-	const money = (val: number) =>
-		'$ ' + val.toLocaleString('es-AR', { maximumFractionDigits: 0 });
+	const money = (value: number) => formatMoney(value, product.currencyCode || store.currencyCode);
 
 	function handleAddToCart() {
-		if (!selectedSize) {
-			cart.showToast('Seleccioná un talle');
+		if (!variant) {
+			cart.showToast('Seleccioná una variante');
 			return;
 		}
-		cart.addToCart(product, selectedSize);
+		cart.addToCart(product, variant);
 	}
 </script>
 
@@ -27,72 +41,51 @@
 	</div>
 
 	<div class="prices">
-		<strong>{money(product.special)}</strong>
-		{#if product.price > product.special}
-			<del>{money(product.price)}</del>
+		{#if price !== undefined}
+			<strong>{!variant && product.variants.some((item) => item.price !== price) ? 'Desde ' : ''}{money(price)}</strong>
+		{:else}
+			<span>No disponible para compra</span>
 		{/if}
 	</div>
 
-	<p class="tax">
-		Precio sin impuestos nacionales {money(Math.round(product.special * 0.826))}
-	</p>
-
-	<p class="installments">
-		Cuotas s/interés: <b>3 de {money(Math.round(product.special / 3))}</b>
-	</p>
-
-	<!-- Color Swatch -->
-	<div class="option">
-		<span class="option-label">Color: <span>{product.color}</span></span>
-		<button class="swatch active" aria-label={product.color}></button>
-	</div>
-
-	<!-- Size Selector -->
-	<div class="option sizes">
-		<span class="option-label">Talle {#if selectedSize}<b>({selectedSize})</b>{/if}</span>
-		<div class="size-buttons">
-			{#each product.sizes as size}
-				<button
-					class:selected={selectedSize === size}
-					onclick={() => (selectedSize = size)}
-				>
-					{size}
-				</button>
-			{/each}
+	{#if product.variants.length > 1}
+		<div class="option sizes">
+			<span class="option-label">Variante</span>
+			<div class="size-buttons">
+				{#each product.variants as item (item.id)}
+					<button class:selected={variant?.id === item.id} onclick={() => { selectedId = item.id; onVariantSelected(item.id); }}>
+						{item.label}
+					</button>
+				{/each}
+			</div>
 		</div>
-	</div>
+	{:else if variant && variant.label !== 'Única'}
+		<p class="option-label">{variant.label}</p>
+	{/if}
 
-	<div class="size-tools">
-		<a href="#guia" onclick={(e) => { e.preventDefault(); cart.showToast('Guía de talles disponible pronto'); }}>Tabla de talles</a>
-		<a href="#guia" onclick={(e) => { e.preventDefault(); cart.showToast('Conocé tu talle próximamente'); }}>Conocé tu talle</a>
-	</div>
-
-	<!-- Add to Cart Button -->
-	<button class="add-btn" onclick={handleAddToCart}>
-		AGREGAR AL CARRITO
-	</button>
+	{#if product.variants.length}
+		<button class="add-btn" onclick={handleAddToCart}>AGREGAR AL CARRITO</button>
+	{/if}
 
 	<!-- Description & SKU -->
 	{#if product.description}
 		<p class="description">{product.description}</p>
 	{/if}
 
-	{#if product.sku}
-		<p class="sku">SKU: {product.sku}</p>
+	{#if variant?.sku}
+		<p class="sku">SKU: {variant.sku}</p>
 	{/if}
 
 	<!-- Collapsible Accordions with Real Storefront Data -->
 	<div class="accordions">
 		<details>
-			<summary>Composición y cuidados</summary>
-			<p>{product.composition ?? 'Materiales seleccionados de primera calidad. Ver etiqueta interior.'}</p>
-		</details>
-		<details>
 			<summary>Retiro en local</summary>
 			<p>
 				{#if store?.allowPickup}
-					<b>✓ Retiro en sucursal habilitado</b><br />
-					Podés retirar tu pedido en: <span>{store.addressLine1}, {store.city} ({store.province}) - CP {store.postalCode}</span>.
+					<b>✓ Retiro en sucursal habilitado</b>
+					{#if pickupAddress}
+						<br />Podés retirar tu pedido en <span>{pickupAddress}</span>.
+					{/if}
 				{:else}
 					Esta tienda actualmente no ofrece retiro en local comercial.
 				{/if}
@@ -102,33 +95,34 @@
 			<summary>Métodos de envío y entrega</summary>
 			<p>
 				{#if store?.allowDelivery}
-					<b>✓ Envíos a domicilio disponibles</b><br />
-					Entregas en {store.city}, {store.province} y a todo el país ({store.countryCode}).
-					{#if store.minimumOrderAmount && store.minimumOrderAmount > 0}
-						<br /><small>Monto mínimo de compra: ${store.minimumOrderAmount.toLocaleString('es-AR')}.</small>
-					{/if}
+					<b>✓ Envíos a domicilio disponibles</b>
 				{:else}
 					Por el momento no contamos con envíos a domicilio.
+				{/if}
+				{#if store.minimumOrderAmount > 0}
+					<br /><small>Monto mínimo de compra: {money(store.minimumOrderAmount)}.</small>
 				{/if}
 			</p>
 		</details>
 		<details>
 			<summary>Medios de pago</summary>
 			<p>
-				Operamos en moneda nacional (<b>{store?.currencyCode ?? 'ARS'}</b>). Aceptamos tarjetas de débito, crédito y transferencias bancarias. Hasta 3 cuotas sin interés.
+				Moneda <b>{store.currencyCode}</b>. Aceptamos tarjetas de débito, crédito y transferencias bancarias. Hasta 3 cuotas sin interés.
 			</p>
 		</details>
-		<details>
-			<summary>Contacto y atención comercial</summary>
-			<p>
-				{#if store?.contactPhone}
-					Teléfono / WhatsApp: <a href={`tel:${store.contactPhone}`}>{store.contactPhone}</a><br />
-				{/if}
-				{#if store?.contactEmail}
-					Email: <a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a>
-				{/if}
-			</p>
-		</details>
+		{#if store.contactEmail || store.contactPhone}
+			<details>
+				<summary>Contacto y atención comercial</summary>
+				<p>
+					{#if store?.contactPhone}
+						Teléfono / WhatsApp: <a href={`tel:${store.contactPhone}`}>{store.contactPhone}</a><br />
+					{/if}
+					{#if store?.contactEmail}
+						Email: <a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a>
+					{/if}
+				</p>
+			</details>
+		{/if}
 	</div>
 </aside>
 
@@ -173,28 +167,6 @@
 		font-weight: 600;
 	}
 
-	.prices del {
-		font-size: 15px;
-		color: #777;
-	}
-
-	.tax {
-		font-size: 11px;
-		color: #666;
-		margin: 8px 0 18px;
-	}
-
-	.installments {
-		font-size: 12px;
-		border-bottom: 1px solid #d7d7d7;
-		padding-bottom: 22px;
-		margin: 0;
-	}
-
-	.installments b {
-		margin-left: 6px;
-	}
-
 	.option {
 		padding-top: 22px;
 	}
@@ -206,24 +178,6 @@
 		color: #333;
 	}
 
-	.option-label span,
-	.option-label b {
-		color: #111;
-		font-weight: 600;
-	}
-
-	.swatch {
-		width: 28px;
-		height: 28px;
-		background: #070707;
-		border-radius: 50%;
-		outline: 1px solid #111;
-		outline-offset: 3px;
-		margin: 3px;
-		border: 0;
-		cursor: pointer;
-	}
-
 	.size-buttons {
 		display: flex;
 		flex-wrap: wrap;
@@ -231,8 +185,9 @@
 	}
 
 	.size-buttons button {
-		width: 50px;
-		height: 38px;
+		min-width: 50px;
+		min-height: 38px;
+		padding: 4px 8px;
 		border: 1px solid #bcbcbc;
 		font-size: 12px;
 		background: #fff;
@@ -244,19 +199,6 @@
 		color: #fff;
 		background: #111;
 		border-color: #111;
-	}
-
-	.size-tools {
-		display: flex;
-		justify-content: space-between;
-		margin: 18px 0;
-	}
-
-	.size-tools a {
-		font-size: 11px;
-		color: #111;
-		text-decoration: underline;
-		text-underline-offset: 3px;
 	}
 
 	.add-btn {

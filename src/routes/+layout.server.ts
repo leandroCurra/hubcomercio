@@ -1,8 +1,8 @@
 import type { LayoutServerLoad } from './$types';
-import { error } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { redirect } from '@sveltejs/kit';
+import { normalizeStorefront } from '$lib/storefront';
+import { apiBase, webHeaders, webUrl } from '$lib/server/web-api';
 
-const API_BASE_URL = (env.API_BASE_URL ?? 'http://localhost:8080/api/web').replace(/\/$/, '');
 const LOG_PREFIX = '[HubComercio][LayoutServer]';
 
 export const load: LayoutServerLoad = async ({ fetch, locals }) => {
@@ -13,32 +13,27 @@ export const load: LayoutServerLoad = async ({ fetch, locals }) => {
 		console.info(`${LOG_PREFIX} Solicitud sin subdominio`);
 		return {
 			subdomain,
-			storefront: null
+			storefront: normalizeStorefront(null, subdomain, apiBase)
 		};
 	}
 
 	let response: Response;
 
 	try {
-		const storefrontUrl = `${API_BASE_URL}/${encodeURIComponent(subdomain)}/storefront`;
+		const storefrontUrl = webUrl(subdomain, 'storefront');
 		console.info(`${LOG_PREFIX} Consultando storefront`, { subdomain, storefrontUrl });
-		response = await fetch(storefrontUrl, {
-			headers: {
-				'ngrok-skip-browser-warning': 'true'
-			}
-		});
+		response = await fetch(storefrontUrl, { headers: webHeaders });
 	} catch (cause) {
 		console.error(`${LOG_PREFIX} Error de conexión con storefront`, { subdomain, cause });
-		error(502, 'No se pudo conectar con el servicio de tiendas');
+		redirect(302, 'https://corestore.com.ar/');
 	}
 
 	if (!response.ok) {
-		console.error(`${LOG_PREFIX} Storefront respondió con error`, {
+		console.warn(`${LOG_PREFIX} Storefront respondió con estado ${response.status}`, {
 			subdomain,
-			status: response.status,
 			statusText: response.statusText
 		});
-		error(response.status, `No se pudo obtener la tienda test ${subdomain}`);
+		redirect(302, 'https://corestore.com.ar/');
 	}
 
 	console.info(`${LOG_PREFIX} Storefront cargado correctamente`, {
@@ -48,6 +43,6 @@ export const load: LayoutServerLoad = async ({ fetch, locals }) => {
 
 	return {
 		subdomain,
-		storefront: await response.json()
+		storefront: normalizeStorefront(await response.json(), subdomain, apiBase)
 	};
 };

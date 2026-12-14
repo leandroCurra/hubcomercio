@@ -22,7 +22,7 @@
 
 	function handleTouchEnd(e: TouchEvent) {
 		const diff = e.changedTouches[0].clientX - startX;
-		if (Math.abs(diff) > 40) {
+		if (images.length > 1 && Math.abs(diff) > 40) {
 			if (diff < 0) next();
 			else prev();
 		}
@@ -30,10 +30,7 @@
 </script>
 
 <section class="gallery">
-	<div class="badges">
-		<b>Sale</b>
-		<b>50% Off</b>
-	</div>
+	{#if images.length === 0}<p>Sin imagen</p>{/if}
 
 	<div
 		class="track"
@@ -72,8 +69,8 @@
 		overflow: hidden;
 		background: #f5f5f5;
 		width: 100%;
-		height: 100%;
-		min-height: 520px;
+		aspect-ratio: 2 / 3;
+		align-self: start;
 	}
 
 	.track {
@@ -96,27 +93,6 @@
 		height: 100%;
 		object-fit: cover;
 		display: block;
-	}
-
-	.badges {
-		position: absolute;
-		z-index: 5;
-		left: 20px;
-		top: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.badges b {
-		background: #e52024;
-		color: #fff;
-		padding: 7px 13px;
-		text-transform: uppercase;
-		font-size: 10px;
-		font-weight: 600;
-		letter-spacing: 0.5px;
-		width: max-content;
 	}
 
 	.arrow {
@@ -173,20 +149,6 @@
 	}
 
 	@media (max-width: 980px) {
-		.gallery {
-			min-height: 400px;
-		}
-
-		.badges {
-			left: 12px;
-			top: 12px;
-		}
-
-		.badges b {
-			padding: 5px 10px;
-			font-size: 9px;
-		}
-
 		.arrow {
 			font-size: 30px;
 			padding: 10px 14px;

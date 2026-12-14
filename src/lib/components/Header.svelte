@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { cart } from '$lib/cart.svelte';
+	import { formatMoney } from '$lib/storefront';
 	import type { Storefront } from '$lib/types';
 
-	let { store, storeName }: { store: Storefront; storeName: string } = $props();
-
-	let searchQuery = $state('');
+	let { store, storeName, search, categoryId }: {
+		store: Storefront; storeName: string; search: string; categoryId: string
+	} = $props();
 </script>
 
 <!-- Top Announcement Promo (Dynamic from Store Settings) -->
@@ -13,14 +14,14 @@
 		{#if store?.allowDelivery && store?.allowPickup}
 			ENVÍOS A TODO EL PAÍS Y RETIRO EN LOCAL DISPONIBLE · {store?.city ? store.city.toUpperCase() : 'TIENDA OFICIAL'}
 		{:else if store?.allowDelivery}
-			ENVÍOS A DOMICILIO DISPONIBLES · {store?.city ? store.city.toUpperCase() : 'ARGENTINA'}
+			ENVÍOS A DOMICILIO DISPONIBLES · {store.city ? store.city.toUpperCase() : 'TIENDA OFICIAL'}
 		{:else if store?.allowPickup}
-			RETIRO POR NUESTRO LOCAL: {store?.addressLine1 ? store.addressLine1.toUpperCase() : ''}
+			RETIRO EN LOCAL DISPONIBLE{store.addressLine1 ? ` · ${store.addressLine1.toUpperCase()}` : ''}
 		{:else}
 			VENTA ONLINE · {storeName.toUpperCase()}
 		{/if}
 		{#if store?.minimumOrderAmount && store.minimumOrderAmount > 0}
-			· COMPRA MÍNIMA ${store.minimumOrderAmount.toLocaleString('es-AR')}
+			· COMPRA MÍNIMA {formatMoney(store.minimumOrderAmount, store.currencyCode)}
 		{/if}
 	</span>
 </div>
@@ -36,11 +37,7 @@
 	</button>
 
 	<a href="/" class="brand">
-		{#if store?.logoUrl && store.logoUrl !== 'http://localhost:4200/images/logo/logo.svg'}
-			<img src={store.logoUrl} alt={storeName} />
-		{:else}
-			<img src="/assets/logo.svg" alt={storeName} />
-		{/if}
+		<img src={store.logoUrl || '/assets/logo.svg'} alt={storeName} />
 	</a>
 
 	<nav class="nav">
@@ -51,14 +48,12 @@
 	</nav>
 
 	<div class="actions">
-		<div class="search-box">
+		<form class="search-box" action="/#catalogo">
 			<span class="search-icon">⌕</span>
-			<input
-				type="text"
-				placeholder="¿Qué estás buscando?"
-				bind:value={searchQuery}
-			/>
-		</div>
+			<input type="search" name="search" value={search} maxlength="200"
+				aria-label="Buscar productos" placeholder="¿Qué estás buscando?" />
+			{#if categoryId}<input type="hidden" name="categoryId" value={categoryId} />{/if}
+		</form>
 
 		{#if store?.contactPhone}
 			<a
@@ -137,6 +132,7 @@
 		display: block;
 		width: 170px;
 		max-height: 58px;
+		aspect-ratio: 102 / 35;
 		object-fit: contain;
 	}
 
@@ -310,8 +306,10 @@
 		}
 
 		.brand img {
-			width: 130px;
-			max-height: 42px;
+			width: 126px;
+			max-height: 44px;
+			aspect-ratio: 102 / 35;
+			object-fit: contain;
 		}
 
 		.nav,

@@ -1,14 +1,10 @@
 export interface Storefront {
+	publicName: string;
 	logoUrl: string;
 	faviconUrl: string;
 	heroImageUrl: string;
-	primaryColor: string;
-	secondaryColor: string;
-	accentColor: string;
-	backgroundColor: string;
-	textColor: string;
-	headingFontFamily: string;
-	bodyFontFamily: string;
+	heroTitle: string;
+	heroDescription: string;
 	contactEmail: string;
 	contactPhone: string;
 	addressLine1: string;
@@ -22,25 +18,41 @@ export interface Storefront {
 	currencyCode: string;
 }
 
+export interface ProductVariant {
+	id: string;
+	label: string;
+	price: number;
+	image?: string;
+	images?: string[];
+	sku?: string;
+}
+
 export interface Product {
 	id: string;
 	name: string;
-	color: string;
-	price: number;
-	special: number;
-	category: string;
+	categoryId?: string;
+	currencyCode: string;
+	featured: boolean;
 	image: string;
-	hover?: string;
 	images: string[];
-	sizes: string[];
-	sku?: string;
+	variants: ProductVariant[];
 	description?: string;
-	order?: number;
-	composition?: string;
+}
+
+export interface CatalogCategory {
+	id: string;
+	name: string;
+}
+
+export interface CatalogPage {
+	products: Product[];
+	page: number;
+	size: number;
+	total: number;
 }
 
 export interface CartItem {
 	product: Product;
-	size: string;
+	variant: ProductVariant;
 	quantity: number;
 }
